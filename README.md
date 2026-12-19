@@ -7,6 +7,7 @@ A stateless REST API built with **Spring Boot 4** where users register, log in, 
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-JWT%20%7C%20OAuth2%20Resource%20Server-blue)
 ![OpenAPI](https://img.shields.io/badge/OpenAPI-Swagger%20UI-85EA2D)
 ![Tests](https://img.shields.io/badge/Tests-67%20Passing-success)
+![CI](https://github.com/Skyler01-collab/spring-boot-jwt-photo-album-api/actions/workflows/ci.yml/badge.svg)
 
 <!-- Add a Swagger UI screenshot here, e.g. ![Swagger UI](docs/swagger-ui.png) -->
 
