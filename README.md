@@ -6,6 +6,7 @@ A stateless REST API built with **Spring Boot 4** where users register, log in, 
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.1-brightgreen)
 ![Spring Security](https://img.shields.io/badge/Spring%20Security-JWT%20%7C%20OAuth2%20Resource%20Server-blue)
 ![OpenAPI](https://img.shields.io/badge/OpenAPI-Swagger%20UI-85EA2D)
+![Tests](https://img.shields.io/badge/Tests-67%20Passing-success)
 
 <!-- Add a Swagger UI screenshot here, e.g. ![Swagger UI](docs/swagger-ui.png) -->
 
@@ -31,7 +32,7 @@ sequenceDiagram
     A->>A: AuthenticationManager verifies password
     A->>T: generateToken(authentication)
     T-->>C: signed JWT (RS256, 1 hour)
-    C->>R: Authorization: Bearer <JWT>
+    C->>R: Authorization: Bearer JWT
     R->>R: Signature, expiry and scope validated
     R-->>C: 200 OK / 401 / 403
 ```
@@ -81,6 +82,7 @@ sequenceDiagram
 - File logging with daily rolling (`appLog.log`)
 - Spring Boot Actuator included
 - Interactive API documentation with **Swagger UI (springdoc-openapi)**
+- **Automated unit, slice, security, and end-to-end integration test suite (67 tests)**
 
 ---
 
@@ -91,8 +93,9 @@ sequenceDiagram
 | Language / Build | Java 17, Maven |
 | Framework | Spring Boot 4.1.1 (Web MVC) |
 | Security | Spring Security, OAuth2 Resource Server, Nimbus JOSE + JWT |
-| Persistence | Spring Data JPA, Hibernate, H2 (file-based) |
+| Persistence | Spring Data JPA, Hibernate, H2 (file-based for dev, in-memory for tests) |
 | API docs | springdoc-openapi 3.1.0 (Swagger UI) |
+| Testing | JUnit 5, Mockito, MockMvc, Spring Security Test, `@DataJpaTest`, `@WebMvcTest`, `@SpringBootTest` |
 | Utilities | Lombok, imgscalr, Bean Validation |
 
 ---
@@ -102,8 +105,8 @@ sequenceDiagram
 **Prerequisites:** JDK 17+ (Maven wrapper included, so Maven is not required).
 
 ```bash
-git clone https://github.com/<your-username>/<repo-name>.git
-cd <repo-name>
+git clone https://github.com/Skyler01-collab/spring-boot-jwt-photo-album-api.git
+cd spring-boot-jwt-photo-album-api
 
 # Linux / macOS
 ./mvnw spring-boot:run
@@ -128,7 +131,7 @@ The app starts on **http://localhost:8080**.
    { "email": "julian@gmail.com", "password": "password" }
    ```
 
-2. Copy the `token` value from the response.
+2. Copy the `tokenString` value from the response.
 3. Click **Authorize** (top right) and paste the token.
 4. Call protected endpoints such as `GET /auth/profile` or `POST /album/albums/add`.
 
@@ -144,25 +147,91 @@ The app starts on **http://localhost:8080**.
 ```bash
 TOKEN=$(curl -s -X POST http://localhost:8080/auth/token \
   -H "Content-Type: application/json" \
-  -d '{"email":"skyler@gmail.com","password":"password"}' | jq -r .token)
+  -d '{"email":"skyler@gmail.com","password":"password"}' | jq -r .tokenString)
 
 curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/auth/profile
 ```
 
 ---
 
+## 🧪 Testing
+
+The project includes **67 automated tests** organized across all application layers—unit tests, Spring slice tests, security tests, and full end-to-end integration tests.
+
+### Test isolation & configuration
+
+Tests activate the `test` profile (`@ActiveProfiles("test")`) using `src/test/resources/application-test.properties` so they never touch your local `./db/db` file or pollute `appLog.log`:
+
+| Setting | Value | Purpose |
+|---|---|---|
+| `spring.datasource.url` | `jdbc:h2:mem:photoalbum_test;DB_CLOSE_DELAY=-1` | Fresh in-memory H2 database per test run |
+| `spring.jpa.hibernate.ddl-auto` | `create-drop` | Schema built and torn down automatically |
+| `spring.h2.console.enabled` | `false` | Disables web console during tests |
+| `logging.file.name` | `target/test-appLog.log` | Keeps test logs inside `target/` |
+
+### Test suite breakdown
+
+| Layer | Annotation / Tooling | Test Classes | What Is Verified |
+|---|---|---|---|
+| **Security** | JUnit 5 + Nimbus JOSE | `JwtRoundTripTest` | RSA key pair generation, RS256 token signing, decoding, claims integrity, and expiry round-trips |
+| **Repository** | `@DataJpaTest` | `AccountRepositoryTest`, `AlbumRepositoryTest`, `PhotoRepositoryTest` | Derived JPA queries, entity relationships, and persistence against in-memory H2 |
+| **Service** | Mockito (`@ExtendWith`) | `AccountServiceTest`, `AlbumServiceTest`, `PhotoServiceTest`, `TokenServiceTest` | Business rules, password encoding, repository delegation (`save`, `findById`, `delete`), and JWT generation |
+| **Controller** | `@WebMvcTest` + MockMvc + Spring Security Test | `AuthControllerTest`, `AlbumControllerTest` | HTTP status codes, JSON serialization/deserialization, Bean Validation errors, authentication, and authorization |
+| **Integration** | `@SpringBootTest` + MockMvc | `ApiFlowIntegrationTest` | Full end-to-end request flow: login/register → obtain JWT → create album → access/delete resources |
+| **Smoke Test** | `@SpringBootTest` | `SpringDemoWithRestApplicationTests` | Verifies the Spring application context loads cleanly |
+
+### Running the tests
+
+```bash
+# Run the full test suite (Linux / macOS)
+./mvnw test
+
+# Run the full test suite (Windows)
+mvnw.cmd test
+
+# Run a single test class
+./mvnw test -Dtest=AlbumControllerTest
+
+# Run a single test method
+./mvnw test -Dtest=AlbumServiceTest#delete_delegatesToRepository
+```
+
+**In IntelliJ IDEA:**
+Right-click `src/test/java/com.example.springDemoWithRest` and select **Run 'Tests in 'com.example.springDemoWithRest''**.
+
+### Bugs caught & fixed by the test suite
+
+- **Unimplemented service methods:** Implemented missing repository delegations in `AlbumService.delete()`, `PhotoService.delete()`, and `AccountService.deleteByID()` / `findById()` that previously threw `UnsupportedOperationException`.
+- **Null primitive deserialization on album creation:** Changed `AlbumViewDTO.id` from primitive `long` to wrapper `Long` so `POST /album/albums/add` accepts payloads without an `id` field under Spring Boot 4's strict Jackson settings (previously returned `400 Bad Request` instead of `201 Created`).
+- **Logback 1.5.x pattern incompatibility:** Updated `logging.pattern.console` and `logging.pattern.file` in `application.properties` from `%c{1.}` to `%c{1}` to prevent `NumberFormatException` on startup in Spring Boot 4.1.1.
+
+---
+
 ## 🗂️ Project Structure
 
 ```
-src/main/java/com/example/springDemoWithRest
-├── Controller/     REST controllers (Auth, Album, Home)
-├── Service/        Business logic (Account, Album, Photo, Token)
-├── Repository/     Spring Data JPA repositories
-├── Model/          JPA entities (Account, Album, Photo)
-├── Payload/        Request and response DTOs
-├── Security/       SecurityConfig, RSA key and JWKS setup
-├── config/         OpenAPI definition, seed data
-└── util/           Constants and file/thumbnail helpers
+src/
+├── main/
+│   ├── java/com/example/springDemoWithRest
+│   │   ├── Controller/     REST controllers (Auth, Album, Home)
+│   │   ├── Service/        Business logic (Account, Album, Photo, Token)
+│   │   ├── Repository/     Spring Data JPA repositories
+│   │   ├── Model/          JPA entities (Account, Album, Photo)
+│   │   ├── Payload/        Request and response DTOs
+│   │   ├── Security/       SecurityConfig, RSA key and JWKS setup
+│   │   ├── config/         OpenAPI definition, seed data
+│   │   └── util/           Constants and file/thumbnail helpers
+│   └── resources/          application.properties, certs, static assets
+└── test/
+    ├── java/com/example/springDemoWithRest
+    │   ├── Controller/     MockMvc controller slice tests
+    │   ├── Repository/     @DataJpaTest persistence tests
+    │   ├── Security/       JWT round-trip tests
+    │   ├── Service/        Mockito unit tests
+    │   ├── integration/    End-to-end API flow integration tests
+    │   └── SpringDemoWithRestApplicationTests.java
+    └── resources/
+        └── application-test.properties
 ```
 
 ---
@@ -171,20 +240,21 @@ src/main/java/com/example/springDemoWithRest
 
 Planned improvements, tracked honestly:
 
+- [x] Unit, slice, security, and integration tests with Spring Security Test (`@WithMockUser`, JWT test support)
 - [ ] Load the RSA signing key from external config or a secret store so tokens survive restarts (it is currently generated in memory at startup)
 - [ ] Refresh tokens and token revocation
 - [ ] Return `401` (instead of `400`) for failed logins, plus a global exception handler
 - [ ] Restrict `GET /auth/users` to `ADMIN` only
 - [ ] Rate limiting / lockout on `/auth/token`
 - [ ] Configurable upload directory (currently inside `src/main/resources`)
-- [ ] Integration tests with Spring Security Test (`@WithMockUser`, JWT test support)
 - [ ] Dockerfile and `docker-compose`
 - [ ] GitHub Actions CI (build and test)
 - [ ] Optional: OAuth2 login with Google/GitHub, or Spring Authorization Server
 
 ---
+
 <img width="7899" height="8400" alt="diagram" src="https://github.com/user-attachments/assets/08f42ca0-29c1-49ac-ad5c-d61b488b2239" />
 
 ## 📄 License
 
-Add a license of your choice (MIT is a common default for demo projects).
+This is a personal portfolio project created for learning and demonstration purposes. No formal license is attached.
