@@ -479,7 +479,7 @@ public class AlbumController {
             }
 
             // Delete associated photos and disk files
-            List<Photo> photos = photoService.findByAlbumId(album.getId());
+            List<Photo> photos = photoService.findByAlbum_id(album.getId());
             for (Photo photo : photos) {
                 AppUtil.delete_photo_from_path(photo.getFileName(), PHOTOS_FOLDER_NAME, album_id);
                 AppUtil.delete_photo_from_path(photo.getFileName(), THUMBNAIL_FOLDER_NAME, album_id);

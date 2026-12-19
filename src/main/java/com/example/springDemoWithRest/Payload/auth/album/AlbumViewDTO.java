@@ -14,7 +14,7 @@ import lombok.Setter;
 @NoArgsConstructor
 public class AlbumViewDTO {
     
-    private long id;
+    private Long id;
     
     @NotBlank 
     @Schema (description = "The name of the album", example = "My Album",

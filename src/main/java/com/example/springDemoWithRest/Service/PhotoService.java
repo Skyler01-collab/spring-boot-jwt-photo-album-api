@@ -30,7 +30,7 @@ public class PhotoService {
         throw new UnsupportedOperationException("Unimplemented method 'findByAlbum_id'");
      }
      public void delete(Photo photo) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'delete'");
+         photoRepository.delete(photo); // inside delete
+
      }
 }

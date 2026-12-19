@@ -27,10 +27,10 @@ public class AlbumService {
     }
 
     public void delete(Album album) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'delete'");
+        albumRepository.delete(album);
     }
 
-   
+
+
 
 }

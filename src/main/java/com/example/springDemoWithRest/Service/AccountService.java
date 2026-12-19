@@ -56,12 +56,10 @@ public class AccountService implements UserDetailsService {
     }
 
     public Optional<Account> findById(long user_id) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'findById'");
+        return accountRepository.findById(user_id);
     }
 
     public void deleteByID(long id) {
-        // TODO Auto-generated method stub
-        throw new UnsupportedOperationException("Unimplemented method 'deleteByID'");
+        accountRepository.deleteById(id);
     }
 }
